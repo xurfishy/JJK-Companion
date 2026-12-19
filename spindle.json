@@ -3,8 +3,8 @@
   "name": "JJK Companion",
   "identifier": "jjk_companion",
   "author": "Evan",
-  "github": "https://github.com/YOUR-GITHUB-NAME/JJK-Companion",
-  "homepage": "https://github.com/YOUR-GITHUB-NAME/JJK-Companion",
+  "github": "https://github.com/xurfishy/JJK-Companion",
+  "homepage": "https://github.com/xurfishy/JJK-Companion",
   "description": "Scene card for the Jujutsu Kaisen RPG — Cursed Canon Engine: place picture with a real map of Japan and Tokyo, the canon timeline, your cursed energy, body, technique, vows and status, and portraits of who is in the scene that match the Canon Point. Reads the CURSED STATE HUD. Uses no model tokens.",
   "permissions": [],
   "entry_frontend": "dist/frontend.js"
