@@ -1,4 +1,4 @@
-/* JJK Companion 1.0.0: where you are, what you carry and who is with you, for the Jujutsu Kaisen RPG — Cursed Canon Engine.
+/* JJK Companion 1.1.0: where you are, what you carry and who is with you, for the Jujutsu Kaisen RPG — Cursed Canon Engine.
    Reads the CURSED STATE HUD in your browser. Never calls the model, adds nothing to the prompt.
    Generated file: the place, character and map indexes are embedded below. Rebuild with build.py. */
 const IMG_BASE = "https://static.wikia.nocookie.net/jujutsu-kaisen/images/";
@@ -63,11 +63,12 @@ function jArc(s) {
 }
 
 /* ---------- the HUD ---------- */
-const HUD_FIELDS = ['Date', 'Location', 'Born', 'Visitor', 'Power', 'Current Arc', 'Canon Point', 'Canon Mode', 'Affiliation', 'Cursed Energy',
+const HUD_FIELDS = ['Date', 'Location', 'Born', 'Visitor', 'Power', 'Current Arc', 'Canon Point', 'Canon Mode', 'Chapter Beat', 'Affiliation', 'Cursed Energy',
   'Technique', 'Extensions', 'Barrier Arts', 'RCT', 'Black Flash', 'Binding Vow', 'Heavenly Restriction', 'Shikigami', 'Equipment', 'Injuries',
   'Vessel', 'Culling Game', 'Divergence Ledger', 'Game Mode', 'Narrative Mode', 'Memory', 'Condition', 'Curses Held', 'Domain', 'Maximum'];
 const HUD_TOP = new Set(HUD_FIELDS.map((f) => f.toLowerCase()));
-const HUD_SPLIT = new RegExp('\\s+(?=(?:' + HUD_FIELDS.slice(0, 26).map(jRe).join('|') + ')\\s*:|\\[STATUS\\s*:)', 'g');
+const HUD_INLINE = new Set(['Condition', 'Curses Held', 'Domain', 'Maximum']); // these live after a | inside another line
+const HUD_SPLIT = new RegExp('\\s+(?=(?:' + HUD_FIELDS.filter((f) => !HUD_INLINE.has(f)).map(jRe).join('|') + ')\\s*:|\\[STATUS\\s*:)', 'g');
 /* Pull the CURSED STATE block out of a reply. Works on the raw message and on the rendered text. */
 function jParseHud(text) {
   const t = String(text || '').replace(/\r/g, '');
@@ -123,6 +124,10 @@ function jReadState(h) {
     st.mode = (h['canon mode'].main.match(/Follow|Drift|Free/i) || [''])[0];
     const d = String(h['canon mode'].divergence || '').match(/(\d+)\s*(?:[—–-]\s*(.+))?/);
     if (d) { st.div = +d[1]; st.band = (d[2] || '').trim(); }
+  }
+  if (h['chapter beat']) {
+    const b = String(h['chapter beat'].main).match(/(\d+)\s*\/\s*(\d+)\s*(?:[—–-]\s*(.+))?/);
+    if (b) st.beat = { n: +b[1], of: Math.max(+b[2], 1), text: (b[3] || '').trim() };
   }
   st.era = st.arc && st.arc.era ? st.arc.era : (st.year && st.year <= 2007 ? 'pre' : st.year && st.year >= 2080 ? 'mod' : st.year === 2017 && st.ch && st.ch.t < 1 ? 'zero' : null);
   return st;
@@ -464,6 +469,13 @@ const JJK_CSS = `
 .jc-tl i{display:block;height:100%;opacity:.55;border-radius:2px}
 .jc-tl i.on{opacity:1;box-shadow:0 0 6px currentColor}
 .jc-tl b{position:absolute;top:-3px;width:3px;height:18px;margin-left:-1.5px;background:#fff;border-radius:2px;box-shadow:0 0 6px #fff}
+.jc-beat{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px}
+.jc-beat b{font-weight:700;font-size:10.5px;letter-spacing:.04em;white-space:nowrap}
+.jc-bdots{display:inline-flex;gap:3px}
+.jc-bdots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.14)}
+.jc-bdots i.done{background:rgba(224,69,58,.55)}
+.jc-bdots i.now{background:#e0453a;box-shadow:0 0 6px #e0453a}
+.jc-btext{flex-basis:100%;opacity:.8;font-style:italic}
 .jc-div{display:flex;align-items:center;gap:6px;font-size:11px}
 .jc-div .jc-meter{flex:1;height:5px;border-radius:3px;background:rgba(0,0,0,.35);overflow:hidden}
 .jc-div .jc-meter i{display:block;height:100%;border-radius:3px}
@@ -681,7 +693,7 @@ function jMountCard(root, L, C, hooks) {
     const c = el('div', 'jc-card jc-canon');
     const r1 = el('div', 'jc-canon-row');
     const arc = el('span', 'jc-arc', S.arc ? (S.arc.sandbox ? 'Sandbox' + (S.arc.goal ? ' — ' + S.arc.goal : '') : S.arc.k) : 'Arc unknown'); if (S.arc) arc.style.color = S.arc.c; r1.appendChild(arc);
-    if (S.ch) r1.appendChild(el('span', 'jc-pill', S.ch.label));
+    if (S.ch) r1.appendChild(el('span', 'jc-pill', S.ch.label + (S.beat ? ' · ' + S.beat.n + '/' + S.beat.of : '')));
     if (S.mode) r1.appendChild(el('span', 'jc-pill jc-' + S.mode.toLowerCase(), S.mode));
     c.appendChild(r1);
     // timeline of the manga in publication order: 0 | 1–271 | Modulo
@@ -702,6 +714,14 @@ function jMountCard(root, L, C, hooks) {
       }
       if (pos != null) { const m = el('b'); m.style.left = pos + '%'; m.title = S.ch.label; tl.appendChild(m); }
       c.appendChild(tl);
+    }
+    if (S.beat) {
+      const bt = el('div', 'jc-beat'); bt.title = 'Beat ' + S.beat.n + ' of ' + S.beat.of + ' in ' + (S.ch ? S.ch.label : 'this chapter');
+      const dots = el('span', 'jc-bdots');
+      for (let i = 1; i <= Math.min(S.beat.of, 12); i++) dots.appendChild(el('i', i < S.beat.n ? 'done' : i === S.beat.n ? 'now' : ''));
+      bt.appendChild(el('b', null, 'Beat ' + S.beat.n + '/' + S.beat.of)); bt.appendChild(dots);
+      if (S.beat.text) bt.appendChild(el('span', 'jc-btext', S.beat.text));
+      c.appendChild(bt);
     }
     if (S.div != null) {
       const d = el('div', 'jc-div'); d.appendChild(el('span', null, 'Divergence ' + S.div + (S.band ? ' — ' + S.band : '')));
@@ -819,7 +839,7 @@ function jMountCard(root, L, C, hooks) {
     const im = place && place.loc && L.pictures(place.loc, place.domain).list[0];
     if (im) { const t = document.createElement('img'); t.className = 'jc-th'; t.alt = ''; t.referrerPolicy = 'no-referrer'; t.onerror = () => t.remove(); t.src = jImg(im.u, 200); row.appendChild(t); }
     const nm = el('div', 'jc-cname'); nm.appendChild(el('b', null, place && place.loc ? '◆ ' + L.label(place.loc) : 'Where am I?'));
-    nm.appendChild(el('div', 'jc-note', [dayLine(), S && S.ch ? S.ch.label : ''].filter(Boolean).join(' · '))); row.appendChild(nm);
+    nm.appendChild(el('div', 'jc-note', [dayLine(), S && S.ch ? S.ch.label + (S.beat ? ' · beat ' + S.beat.n + '/' + S.beat.of : '') : ''].filter(Boolean).join(' · '))); row.appendChild(nm);
     if (cast.length) { const f = el('div', 'jc-faces'); for (const m of cast.slice(0, 4)) { const p = lookFor(m.c); f.appendChild(jAvatar(m.c.n, p && p.p, 26)); } row.appendChild(f); }
     return row;
   }
@@ -875,7 +895,7 @@ function jStripEl(L, C, st, place, cast, pins) {
   const im = place && place.loc && L.pictures(place.loc, place.domain).list[0];
   if (im) { const t = document.createElement('img'); t.className = 'jc-th'; t.alt = ''; t.referrerPolicy = 'no-referrer'; t.loading = 'lazy'; t.onerror = () => t.remove(); t.src = jImg(im.u, 120); w.appendChild(t); }
   if (place && place.loc) w.appendChild(el('b', null, '◆ ' + (place.domain ? place.domain.name : L.label(place.loc))));
-  const sub = [st && st.date ? st.date.slice(5) : '', st && st.time ? st.time : '', st && st.ch ? st.ch.label : ''].filter(Boolean).join(' · ');
+  const sub = [st && st.date ? st.date.slice(5) : '', st && st.time ? st.time : '', st && st.ch ? st.ch.label + (st.beat ? ' ' + st.beat.n + '/' + st.beat.of : '') : ''].filter(Boolean).join(' · ');
   if (sub) w.appendChild(el('span', 'jc-sub', sub));
   const S = { T: st && st.ch ? st.ch.t : null, era: st ? st.era : null, year: st ? st.year : null, style: jSettings().style };
   for (const m of (cast || []).slice(0, 5)) { const p = C.pick(m.c, S, pins[m.c.i]); const a = jAvatar(m.c.n, p && p.p, 22); a.title = m.c.n; w.appendChild(a); }
